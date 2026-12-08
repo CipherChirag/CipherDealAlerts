@@ -1,0 +1,30 @@
+# Local configuration and secrets
+/config.json
+/.env
+/.env.*
+!/.env.example
+
+# Runtime data and logs
+/data/
+/logs/
+/cron.log
+*.log
+
+# Python environments and generated files
+/venv/
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Local notebook exports and captured deal data
+/ShoppingGenie.ipynb
+/ShoppingGenie.txt
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,4 @@
+fastapi
+uvicorn
+requests
+tzdata; sys_platform == "win32"
