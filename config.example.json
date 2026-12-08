@@ -1,0 +1,12 @@
+{
+  "api": {
+    "url": "Replace with API URL"
+  },
+  "telegram": {
+    "bot_token": "REPLACE_WITH_BOT_TOKEN",
+    "channel_id": "REPLACE_WITH_CHANNEL_ID",
+    "webhook_secret": "REPLACE_WITH_PRIVATE_RANDOM_VALUE"
+  },
+  "frequency": 5,
+  "search_keys": []
+}
