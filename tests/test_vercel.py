@@ -50,7 +50,7 @@ class DeploymentConfigTests(unittest.TestCase):
             "TELEGRAM_CHANNEL_ID": "@test-channel",
             "TELEGRAM_WEBHOOK_SECRET": "test-webhook-secret",
             "SUPABASE_URL": "https://project.supabase.co",
-            "SUPABASE_SERVICE_ROLE_KEY": "test-key",
+            "SUPABASE_SECRET_KEY": "test-key",
         }
 
         with (

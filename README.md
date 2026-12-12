@@ -109,8 +109,8 @@ In Vercel Project Settings > Environment Variables, set these for Production
 - `DEAL_SEARCH_KEYS`: comma-separated title keywords.
 - `MONITOR_TRIGGER_SECRET`: a long, random secret for the monitor endpoint.
 - `SUPABASE_URL`: the Supabase project URL.
-- `SUPABASE_SERVICE_ROLE_KEY`: the Supabase service-role key. Keep it server-side
-  and never expose it in browser/client code.
+- `SUPABASE_SECRET_KEY`: the Supabase server-side Secret API key (`sb_secret_…`).
+  Keep it server-side and never expose it in browser/client code.
 
 The local JSON config remains supported outside Vercel. On Vercel, config and
 API credentials are loaded from environment variables, while JSON state and

@@ -16,7 +16,7 @@ class SupabaseStorageTests(unittest.TestCase):
             os.environ,
             {
                 "SUPABASE_URL": "https://project.supabase.co",
-                "SUPABASE_SERVICE_ROLE_KEY": "test-key",
+                "SUPABASE_SECRET_KEY": "test-key",
             },
             clear=True,
         )
@@ -35,6 +35,11 @@ class SupabaseStorageTests(unittest.TestCase):
             get.call_args.kwargs["params"],
             {"key": "eq.seen", "select": "value"},
         )
+        self.assertEqual(
+            get.call_args.kwargs["headers"]["apikey"],
+            "test-key",
+        )
+        self.assertNotIn("Authorization", get.call_args.kwargs["headers"])
 
     def test_saves_state_with_supabase_upsert(self) -> None:
         response = Mock()

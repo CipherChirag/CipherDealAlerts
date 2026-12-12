@@ -140,26 +140,25 @@ def save_json(path: Path, data: Any) -> None:
 
 def _supabase_credentials() -> tuple[str | None, str | None]:
     url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    secret_key = os.environ.get("SUPABASE_SECRET_KEY", "")
 
-    if bool(url) != bool(service_key):
+    if bool(url) != bool(secret_key):
         raise StorageError(
-            "Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+            "Set both SUPABASE_URL and SUPABASE_SECRET_KEY."
         )
 
     if os.environ.get("VERCEL") and not url:
         raise StorageError(
             "Vercel deployments require Supabase state storage. "
-            "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY."
+            "Set SUPABASE_URL and SUPABASE_SECRET_KEY."
         )
 
-    return url or None, service_key or None
+    return url or None, secret_key or None
 
 
-def _supabase_headers(service_key: str) -> dict[str, str]:
+def _supabase_headers(secret_key: str) -> dict[str, str]:
     return {
-        "apikey": service_key,
-        "Authorization": f"Bearer {service_key}",
+        "apikey": secret_key,
         "Content-Type": "application/json",
     }
 
