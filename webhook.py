@@ -24,6 +24,7 @@ from modules.matcher import reload_keywords
 from modules.scheduler import start_monitor_scheduler, stop_monitor_scheduler
 
 from monitor import main as run_monitor
+from report import main as run_daily_report
 
 reload_config()
 
@@ -50,6 +51,28 @@ app = FastAPI(
 )
 
 
+def _authorize_internal_job(
+    authorization: str | None,
+    job_name: str,
+) -> None:
+    trigger_secret = os.environ.get("MONITOR_TRIGGER_SECRET")
+    if not trigger_secret:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{job_name} trigger is not configured.",
+        )
+
+    expected_authorization = f"Bearer {trigger_secret}"
+    if authorization is None or not hmac.compare_digest(
+        authorization,
+        expected_authorization,
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+        )
+
+
 @app.get("/")
 async def root():
     """
@@ -70,27 +93,31 @@ async def scheduled_monitor(
     Run one monitor cycle when called by an external scheduler.
     """
 
-    trigger_secret = os.environ.get("MONITOR_TRIGGER_SECRET")
-    if not trigger_secret:
-        raise HTTPException(
-            status_code=503,
-            detail="Monitor trigger is not configured.",
-        )
-
-    expected_authorization = f"Bearer {trigger_secret}"
-    if authorization is None or not hmac.compare_digest(
-        authorization,
-        expected_authorization,
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Unauthorized",
-        )
+    _authorize_internal_job(authorization, "Monitor")
 
     if not await asyncio.to_thread(run_monitor):
         raise HTTPException(
             status_code=502,
             detail="Monitor run failed. Check application logs.",
+        )
+
+    return {"ok": True}
+
+
+@app.post("/internal/report")
+async def scheduled_report(
+    authorization: str | None = Header(default=None),
+):
+    """
+    Send the daily statistics report when called by an external scheduler.
+    """
+
+    _authorize_internal_job(authorization, "Daily report")
+
+    if not await asyncio.to_thread(run_daily_report):
+        raise HTTPException(
+            status_code=502,
+            detail="Daily report failed. Check application logs.",
         )
 
     return {"ok": True}

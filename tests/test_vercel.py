@@ -9,7 +9,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from modules import config
-from webhook import app, lifespan, scheduled_monitor
+from webhook import app, lifespan, scheduled_monitor, scheduled_report
 
 
 class DeploymentConfigTests(unittest.TestCase):
@@ -119,6 +119,39 @@ class VercelEndpointTests(unittest.TestCase):
 
         self.assertEqual(result, {"ok": True})
         run_monitor.assert_called_once_with()
+
+    def test_report_endpoint_rejects_an_invalid_secret(self) -> None:
+        with (
+            patch.dict(os.environ, {"MONITOR_TRIGGER_SECRET": "test-secret"}),
+            self.assertRaises(HTTPException) as error,
+        ):
+            asyncio.run(scheduled_report("Bearer wrong-secret"))
+
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_report_endpoint_runs_with_the_expected_secret(self) -> None:
+        with (
+            patch.dict(os.environ, {"MONITOR_TRIGGER_SECRET": "test-secret"}),
+            patch("webhook.run_daily_report", return_value=True) as run_report,
+        ):
+            result = asyncio.run(
+                scheduled_report("Bearer test-secret")
+            )
+
+        self.assertEqual(result, {"ok": True})
+        run_report.assert_called_once_with()
+
+    def test_report_endpoint_returns_502_when_report_fails(self) -> None:
+        with (
+            patch.dict(os.environ, {"MONITOR_TRIGGER_SECRET": "test-secret"}),
+            patch("webhook.run_daily_report", return_value=False),
+            self.assertRaises(HTTPException) as error,
+        ):
+            asyncio.run(
+                scheduled_report("Bearer test-secret")
+            )
+
+        self.assertEqual(error.exception.status_code, 502)
 
     def test_lifespan_does_not_start_a_scheduler_on_vercel(self) -> None:
         async def run_lifespan() -> None:

@@ -107,7 +107,7 @@ In Vercel Project Settings > Environment Variables, set these for Production
 - `TELEGRAM_WEBHOOK_SECRET`: the Telegram webhook secret.
 - `DEAL_FREQUENCY_MINUTES`: `5`.
 - `DEAL_SEARCH_KEYS`: comma-separated title keywords.
-- `MONITOR_TRIGGER_SECRET`: a long, random secret for the monitor endpoint.
+- `MONITOR_TRIGGER_SECRET`: a long, random secret for the protected scheduled-job endpoints.
 - `SUPABASE_URL`: the Supabase project URL.
 - `SUPABASE_SECRET_KEY`: the Supabase server-side Secret API key (`sb_secret_…`).
   Keep it server-side and never expose it in browser/client code.
@@ -117,6 +117,11 @@ API credentials are loaded from environment variables, while JSON state and
 keyword changes are stored in the Supabase `app_state` table. Redeploy after
 changing credentials. Configure cron-job.org to send a `POST` to
 `https://<your-vercel-domain>/internal/monitor` every five minutes and set its
-`Authorization` header to `Bearer <MONITOR_TRIGGER_SECRET>`. Configure the
-Telegram webhook to use `https://<your-vercel-domain>/webhook`. Do not run
-`setup_tasks.py` for this deployment.
+`Authorization` header to `Bearer <MONITOR_TRIGGER_SECRET>`. Create a second
+cron-job.org job that sends a daily `POST` to
+`https://<your-vercel-domain>/internal/report` with the same authorization
+header. Schedule it for 2:01 PM in the `Asia/Kolkata` time zone, one minute
+after the monitor's 2:00 PM run, to avoid overlapping the daily statistics
+reset with a monitor run. Configure the Telegram webhook to use
+`https://<your-vercel-domain>/webhook`. Do not run `setup_tasks.py` for this
+deployment.

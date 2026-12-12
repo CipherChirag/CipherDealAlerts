@@ -13,7 +13,7 @@ from modules.stats import get_stats, reset_stats
 from modules.telegram import send_message
 
 
-def main() -> None:
+def main() -> bool:
 
     logger.info("========== Daily Report Started ==========")
 
@@ -29,13 +29,15 @@ def main() -> None:
         f"Total Keyword Matches : {stats['matches']}"
     )
 
-    if send_message(channel_id, message):
-        reset_stats()
-        logger.info("Daily report sent successfully.")
-    else:
+    if not send_message(channel_id, message):
         logger.error("Failed to send daily report.")
+        return False
+
+    reset_stats()
+    logger.info("Daily report sent successfully.")
 
     logger.info("========== Daily Report Finished ==========")
+    return True
 
 
 if __name__ == "__main__":
