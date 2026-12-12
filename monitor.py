@@ -21,7 +21,7 @@ from modules.storage import load_seen, save_seen
 from modules.telegram import send_message
 
 
-def main() -> None:
+def main() -> bool:
 
     logger.info("========== Monitor Started ==========")
     reload_config()
@@ -42,7 +42,7 @@ def main() -> None:
             notifications_sent=0,
         )
 
-        return
+        return False
 
     elapsed_ms = int((time.perf_counter() - start) * 1000)
 
@@ -93,6 +93,7 @@ def main() -> None:
     )
 
     logger.info("========== Monitor Finished ==========")
+    return True
 
 
 if __name__ == "__main__":

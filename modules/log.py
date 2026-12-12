@@ -7,11 +7,10 @@ Central logger configuration.
 from __future__ import annotations
 
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 
 from modules.constants import LOG_DIR
-
-LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 logger = logging.getLogger("deal-alert")
 
@@ -21,12 +20,16 @@ formatter = logging.Formatter(
     "%(asctime)s | %(levelname)s | %(message)s"
 )
 
-handler = RotatingFileHandler(
-    LOG_DIR / "dealalert.log",
-    maxBytes=10 * 1024 * 1024,   # 10 MB
-    backupCount=5,
-    encoding="utf-8",
-)
+if os.environ.get("VERCEL"):
+    handler = logging.StreamHandler()
+else:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(
+        LOG_DIR / "dealalert.log",
+        maxBytes=10 * 1024 * 1024,
+        backupCount=5,
+        encoding="utf-8",
+    )
 
 handler.setFormatter(formatter)
 

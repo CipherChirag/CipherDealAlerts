@@ -6,6 +6,7 @@ Telegram command dispatcher.
 
 from __future__ import annotations
 
+import os
 from typing import Callable
 
 from modules.auth import is_admin
@@ -14,9 +15,12 @@ from modules.config import (
     reload_config,
     save_config,
 )
-from modules.cron import update_monitor_frequency
 from modules.matcher import reload_keywords
 from modules.runtime import get_runtime
+from modules.scheduler import (
+    refresh_monitor_frequency,
+    update_monitor_frequency,
+)
 from modules.telegram import reply
 from modules.log import logger
 
@@ -67,6 +71,7 @@ def reload_command(update: dict, args: list[str]) -> None:
 
     reload_config()
     reload_keywords()
+    refresh_monitor_frequency(get_config()["frequency"])
 
     reply(update, "Configuration reloaded.")
 
@@ -146,6 +151,13 @@ def freq_command(update: dict, args: list[str]) -> None:
 
     if minutes < 1 or minutes > 59:
         reply(update, "Frequency must be between 1 and 59 minutes.")
+        return
+
+    if os.environ.get("VERCEL"):
+        reply(
+            update,
+            "On Vercel, change the polling interval in your external scheduler.",
+        )
         return
 
     config = get_config()

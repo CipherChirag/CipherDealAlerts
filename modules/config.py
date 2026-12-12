@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from modules.constants import DATA_DIR
 from modules.exceptions import ConfigError
@@ -20,23 +21,91 @@ def get_config() -> dict:
 
 def reload_config() -> None:
     """
-    Reload configuration from disk.
+    Reload configuration from the configured storage source.
     """
 
     global _config
 
-    try:
-        config = load_json(_CONFIG_FILE)
-    except FileNotFoundError as exc:
-        raise ConfigError(
-            f"Missing {_CONFIG_FILE}. Copy config.example.json to "
-            f"{_CONFIG_FILE} and fill in the required values."
-        ) from exc
-    except json.JSONDecodeError as exc:
-        raise ConfigError(f"Invalid JSON in {_CONFIG_FILE}: {exc}") from exc
+    if os.environ.get("VERCEL"):
+        config = _load_environment_config()
+        if config is None:
+            raise ConfigError(
+                "Vercel requires DEAL_API_URL and Telegram configuration "
+                "environment variables."
+            )
+        try:
+            stored_config = load_json(_CONFIG_FILE)
+        except FileNotFoundError:
+            pass
+        else:
+            if not isinstance(stored_config, dict):
+                raise ConfigError("Stored Vercel configuration must be an object.")
+            if "search_keys" in stored_config:
+                config["search_keys"] = stored_config["search_keys"]
+    else:
+        try:
+            config = load_json(_CONFIG_FILE)
+        except FileNotFoundError as exc:
+            config = _load_environment_config()
+            if config is None:
+                raise ConfigError(
+                    f"Missing {_CONFIG_FILE}. Copy config.example.json to "
+                    f"{_CONFIG_FILE}, or configure the deployment environment variables."
+                ) from exc
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"Invalid JSON in {_CONFIG_FILE}: {exc}") from exc
 
     _validate_config(config)
     _config = config
+
+
+def _load_environment_config() -> dict | None:
+    required_variables = {
+        "api_url": "DEAL_API_URL",
+        "bot_token": "TELEGRAM_BOT_TOKEN",
+        "channel_id": "TELEGRAM_CHANNEL_ID",
+        "webhook_secret": "TELEGRAM_WEBHOOK_SECRET",
+    }
+
+    provided = {
+        key: os.environ.get(variable, "").strip()
+        for key, variable in required_variables.items()
+    }
+    if not any(provided.values()):
+        return None
+
+    missing = [
+        variable
+        for key, variable in required_variables.items()
+        if not provided[key]
+    ]
+    if missing:
+        raise ConfigError(
+            "Missing deployment environment variables: " + ", ".join(missing)
+        )
+
+    frequency_value = os.environ.get("DEAL_FREQUENCY_MINUTES", "5").strip()
+    try:
+        frequency = int(frequency_value)
+    except ValueError as exc:
+        raise ConfigError("DEAL_FREQUENCY_MINUTES must be an integer.") from exc
+
+    search_keys = [
+        keyword.strip()
+        for keyword in os.environ.get("DEAL_SEARCH_KEYS", "").split(",")
+        if keyword.strip()
+    ]
+
+    return {
+        "api": {"url": provided["api_url"]},
+        "telegram": {
+            "bot_token": provided["bot_token"],
+            "channel_id": provided["channel_id"],
+            "webhook_secret": provided["webhook_secret"],
+        },
+        "frequency": frequency,
+        "search_keys": search_keys,
+    }
 
 
 def _validate_config(config: dict) -> None:
@@ -93,6 +162,9 @@ def save_config(config: dict) -> None:
     global _config
 
     _validate_config(config)
-    save_json(_CONFIG_FILE, config)
+    if os.environ.get("VERCEL"):
+        save_json(_CONFIG_FILE, {"search_keys": config["search_keys"]})
+    else:
+        save_json(_CONFIG_FILE, config)
 
     _config = config
