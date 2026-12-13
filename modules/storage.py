@@ -206,9 +206,9 @@ def _table_request(
         )
         response.raise_for_status()
         if response.status_code == 204 or (
-            response.status_code == 201
-            and prefer is not None
+            prefer is not None
             and "return=minimal" in prefer
+            and not response.content
         ):
             return []
         try:

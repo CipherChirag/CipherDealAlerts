@@ -109,6 +109,15 @@ class SupabaseStorageTests(unittest.TestCase):
             },
         )
 
+    def test_registers_subscriber_when_minimal_success_response_is_empty(self) -> None:
+        response = Mock(status_code=200, content=b"")
+        response.json.side_effect = ValueError("empty response")
+
+        with patch.object(storage.requests, "post", return_value=response):
+            storage.register_subscriber(101, 101)
+
+        response.json.assert_not_called()
+
     def test_adds_keyword_with_per_user_normalized_conflict_key(self) -> None:
         response = Mock(status_code=201)
         response.json.return_value = [
