@@ -26,9 +26,12 @@ your private chat, not in the group.
 
 ## 3. Where alerts appear
 
-Matching deals are sent to your private chat. The configured shared group also
-gets one copy of a matching deal. The group copy does not reveal who matched it
-or which personal keyword matched.
+Matching deals are sent to your private chat. The configured shared Telegram
+channel also gets one copy of a matching deal. The shared copy does not reveal
+who matched it or which personal keyword matched.
+
+To join the shared Telegram channel, open
+<https://t.me/CipherDealsAlerts> and tap **Join**.
 
 Send `/stop` in your private chat to pause your personal alerts. Your keywords
 are saved. Send `/start` again to resume.
