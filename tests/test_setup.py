@@ -26,7 +26,6 @@ class ConfigValidationTests(unittest.TestCase):
                 "webhook_secret": "secret",
             },
             "frequency": 60,
-            "search_keys": [],
         }
 
         with self.assertRaisesRegex(ConfigError, "1 to 59"):

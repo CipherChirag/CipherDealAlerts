@@ -20,7 +20,6 @@ from fastapi import Request
 from modules.commands import dispatch
 from modules.config import get_config, reload_config
 from modules.log import logger
-from modules.matcher import reload_keywords
 from modules.scheduler import start_monitor_scheduler, stop_monitor_scheduler
 
 from monitor import main as run_monitor
@@ -32,7 +31,6 @@ reload_config()
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     reload_config()
-    reload_keywords()
     if os.environ.get("VERCEL"):
         yield
         return

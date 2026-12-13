@@ -35,6 +35,11 @@ class FetchDealsTests(unittest.TestCase):
         ):
             return api.fetch_deals()
 
+    def _fetch_top(self, payload: dict) -> list[dict]:
+        self.response.json.return_value = payload
+        with patch.object(api._session, "get", return_value=self.response):
+            return api.fetch_top_deals()
+
     def test_decodes_and_normalizes_shoppingenie_deals(self) -> None:
         payload = {
             "deals": [
@@ -100,6 +105,40 @@ class FetchDealsTests(unittest.TestCase):
     def test_rejects_unsuccessful_api_wrapper(self) -> None:
         with self.assertRaisesRegex(ApiError, "unsuccessful"):
             self._fetch({"success": False})
+
+    def test_fetches_and_deduplicates_top_deals(self) -> None:
+        payload = {
+            "deals": [
+                {
+                    "id": 12,
+                    "title": "Deal of the day",
+                    "price": 250,
+                    "mrp": 500,
+                    "discount": 50,
+                    "link": "https://shop.example/deal",
+                },
+                {"id": 12, "title": "Duplicate deal"},
+            ]
+        }
+
+        with patch.object(api._session, "get", return_value=self.response) as get:
+            self.response.json.return_value = {
+                "success": True,
+                "data": _encode_shoppingenie_payload(payload),
+            }
+            deals = api.fetch_top_deals()
+
+        self.assertEqual(len(deals), 1)
+        self.assertEqual(deals[0]["currentPrice"], 250)
+        self.assertEqual(deals[0]["discountPercentage"], 50)
+        self.assertEqual(
+            get.call_args.args[0],
+            "https://api.shoppingenie.in/top-deals",
+        )
+
+    def test_top_deals_reject_entries_without_stable_identity(self) -> None:
+        with self.assertRaisesRegex(ApiError, "stable identifier"):
+            self._fetch_top({"deals": [{"price": 10}]})
 
 
 if __name__ == "__main__":

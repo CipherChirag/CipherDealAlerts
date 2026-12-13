@@ -61,6 +61,85 @@ class SupabaseStorageTests(unittest.TestCase):
             with self.assertRaisesRegex(StorageError, "require Supabase"):
                 storage.load_json(Path("data/seen.json"))
 
+    def test_lists_active_subscribers_from_the_personal_alert_table(self) -> None:
+        response = Mock(status_code=200)
+        response.json.return_value = [
+            {"telegram_user_id": 101, "chat_id": 101},
+        ]
+
+        with patch.object(storage.requests, "get", return_value=response) as get:
+            subscribers = storage.list_active_subscribers()
+
+        self.assertEqual(
+            subscribers,
+            [{"telegram_user_id": 101, "chat_id": 101}],
+        )
+        self.assertTrue(
+            get.call_args.args[0].endswith(
+                "/rest/v1/deal_alert_subscribers"
+            )
+        )
+        self.assertEqual(
+            get.call_args.kwargs["params"]["is_active"],
+            "eq.true",
+        )
+        self.assertEqual(get.call_args.kwargs["headers"]["apikey"], "test-key")
+
+    def test_registers_subscriber_with_upsert_without_replacing_keywords(self) -> None:
+        response = Mock(status_code=204)
+
+        with patch.object(storage.requests, "post", return_value=response) as post:
+            storage.register_subscriber(101, 101)
+
+        self.assertTrue(
+            post.call_args.args[0].endswith(
+                "/rest/v1/deal_alert_subscribers"
+            )
+        )
+        self.assertEqual(
+            post.call_args.kwargs["params"],
+            {"on_conflict": "telegram_user_id"},
+        )
+        self.assertEqual(
+            post.call_args.kwargs["json"],
+            {
+                "telegram_user_id": 101,
+                "chat_id": 101,
+                "is_active": True,
+            },
+        )
+
+    def test_adds_keyword_with_per_user_normalized_conflict_key(self) -> None:
+        response = Mock(status_code=201)
+        response.json.return_value = [
+            {"telegram_user_id": 101, "keyword": "Laptop"}
+        ]
+
+        with patch.object(storage.requests, "post", return_value=response) as post:
+            self.assertTrue(storage.add_user_keyword(101, " Laptop "))
+
+        self.assertEqual(
+            post.call_args.kwargs["params"]["on_conflict"],
+            "telegram_user_id,normalized_keyword",
+        )
+        self.assertEqual(
+            post.call_args.kwargs["json"],
+            {
+                "telegram_user_id": 101,
+                "keyword": "Laptop",
+                "normalized_keyword": "laptop",
+            },
+        )
+
+    def test_supabase_table_errors_are_reported_as_storage_errors(self) -> None:
+        with patch.object(
+            storage.requests,
+            "get",
+            side_effect=storage.requests.RequestException("unavailable"),
+        ):
+            with self.assertRaisesRegex(StorageError, "deal_alert_keywords"):
+                storage.get_user_keywords(101)
+
 
 if __name__ == "__main__":
     unittest.main()

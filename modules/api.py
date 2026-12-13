@@ -68,9 +68,28 @@ def fetch_deals() -> list[dict[str, Any]]:
         If request fails or response is invalid.
     """
 
-    url = get_config()["api"]["url"]
+    return _fetch_deals(get_config()["api"]["url"], "Deals API")
 
-    logger.info("Fetching deals from API.")
+
+def fetch_top_deals() -> list[dict[str, Any]]:
+    """Fetch unique curated deals from the ShoppinGenie top-deals endpoint."""
+
+    return _fetch_deals(
+        "https://api.shoppingenie.in/top-deals",
+        "ShoppinGenie top-deals API",
+        deduplicate_top_deals=True,
+    )
+
+
+def _fetch_deals(
+    url: str,
+    source: str,
+    *,
+    deduplicate_top_deals: bool = False,
+) -> list[dict[str, Any]]:
+    """Fetch, decode, validate, and normalize a deals endpoint response."""
+
+    logger.info("Fetching deals from %s.", source)
 
     try:
         response = _session.get(
@@ -80,13 +99,13 @@ def fetch_deals() -> list[dict[str, Any]]:
         )
     except requests.RequestException as exc:
         raise ApiError(
-            f"Unable to reach Deals API: {exc}"
+            f"Unable to reach {source}: {exc}"
         ) from exc
 
     if response.status_code != 200:
 
         raise ApiError(
-            f"Unexpected HTTP status: {response.status_code}"
+            f"{source} returned HTTP status {response.status_code}."
         )
 
     try:
@@ -96,21 +115,21 @@ def fetch_deals() -> list[dict[str, Any]]:
     except ValueError as exc:
 
         raise ApiError(
-            "API returned invalid JSON."
+            f"{source} returned invalid JSON."
         ) from exc
 
     if not isinstance(payload, dict):
         raise ApiError(
-            "Expected JSON object."
+            f"{source} response must be a JSON object."
         )
 
     if "deals" not in payload:
         if payload.get("success") is not True:
-            raise ApiError("Deals API reported an unsuccessful response.")
+            raise ApiError(f"{source} reported an unsuccessful response.")
 
         encrypted_data = payload.get("data")
         if not isinstance(encrypted_data, str):
-            raise ApiError("Deals API response is missing encrypted data.")
+            raise ApiError(f"{source} response is missing encrypted data.")
 
         payload = _decode_shoppingenie_payload(encrypted_data)
 
@@ -118,17 +137,24 @@ def fetch_deals() -> list[dict[str, Any]]:
 
     if not isinstance(deals, list):
         raise ApiError(
-            "API response does not contain a deals list."
+            f"{source} response does not contain a deals list."
         )
 
     normalized_deals: list[dict[str, Any]] = []
+    seen_top_deals: set[str] = set()
     for deal in deals:
         if not isinstance(deal, dict):
-            raise ApiError("API returned a deal that is not an object.")
+            raise ApiError(f"{source} returned a deal that is not an object.")
 
         status = deal.get("dealStatus")
         if isinstance(status, str) and status.upper() in _INACTIVE_DEAL_STATUSES:
             continue
+
+        if deduplicate_top_deals:
+            identity = top_deal_identifier(deal)
+            if identity in seen_top_deals:
+                continue
+            seen_top_deals.add(identity)
 
         normalized = deal.copy()
         if normalized.get("currentPrice") is None:
@@ -152,11 +178,22 @@ def fetch_deals() -> list[dict[str, Any]]:
         normalized_deals.append(normalized)
 
     logger.info(
-        "Received %s deals.",
+        "Received %s deals from %s.",
         len(normalized_deals),
+        source,
     )
 
     return normalized_deals
+
+
+def top_deal_identifier(deal: dict[str, Any]) -> str:
+    """Return a stable identity for a ShoppinGenie top-deal entry."""
+
+    for field in ("id", "slug", "link", "title"):
+        value = deal.get(field)
+        if value is not None and str(value).strip():
+            return f"{field}:{str(value).strip().casefold()}"
+    raise ApiError("ShoppinGenie top-deal entry has no stable identifier.")
 
 
 def _decode_shoppingenie_payload(encrypted_blob: str) -> dict[str, Any]:

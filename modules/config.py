@@ -33,15 +33,6 @@ def reload_config() -> None:
                 "Vercel requires DEAL_API_URL and Telegram configuration "
                 "environment variables."
             )
-        try:
-            stored_config = load_json(_CONFIG_FILE)
-        except FileNotFoundError:
-            pass
-        else:
-            if not isinstance(stored_config, dict):
-                raise ConfigError("Stored Vercel configuration must be an object.")
-            if "search_keys" in stored_config:
-                config["search_keys"] = stored_config["search_keys"]
     else:
         try:
             config = load_json(_CONFIG_FILE)
@@ -90,12 +81,6 @@ def _load_environment_config() -> dict | None:
     except ValueError as exc:
         raise ConfigError("DEAL_FREQUENCY_MINUTES must be an integer.") from exc
 
-    search_keys = [
-        keyword.strip()
-        for keyword in os.environ.get("DEAL_SEARCH_KEYS", "").split(",")
-        if keyword.strip()
-    ]
-
     return {
         "api": {"url": provided["api_url"]},
         "telegram": {
@@ -104,7 +89,6 @@ def _load_environment_config() -> dict | None:
             "webhook_secret": provided["webhook_secret"],
         },
         "frequency": frequency,
-        "search_keys": search_keys,
     }
 
 
@@ -142,12 +126,6 @@ def _validate_config(config: dict) -> None:
     ):
         raise ConfigError("Configuration frequency must be an integer from 1 to 59.")
 
-    search_keys = config.get("search_keys")
-    if not isinstance(search_keys, list) or not all(
-        isinstance(keyword, str) for keyword in search_keys
-    ):
-        raise ConfigError("Configuration search_keys must be a list of strings.")
-
 
 def save_config(config: dict) -> None:
     """
@@ -163,8 +141,10 @@ def save_config(config: dict) -> None:
 
     _validate_config(config)
     if os.environ.get("VERCEL"):
-        save_json(_CONFIG_FILE, {"search_keys": config["search_keys"]})
-    else:
-        save_json(_CONFIG_FILE, config)
+        raise ConfigError(
+            "Vercel configuration is managed through environment variables."
+        )
+
+    save_json(_CONFIG_FILE, config)
 
     _config = config

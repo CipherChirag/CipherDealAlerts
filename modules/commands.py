@@ -7,22 +7,34 @@ Telegram command dispatcher.
 from __future__ import annotations
 
 import os
+from html import escape
 from typing import Callable
 
 from modules.auth import is_admin
+from modules.api import fetch_top_deals
 from modules.config import (
     get_config,
     reload_config,
     save_config,
 )
-from modules.matcher import reload_keywords
+from modules.exceptions import ApiError
+from modules.formatter import format_top_deals_messages
 from modules.runtime import get_runtime
 from modules.scheduler import (
     refresh_monitor_frequency,
     update_monitor_frequency,
 )
-from modules.telegram import reply
+from modules.storage import (
+    add_user_keyword,
+    deactivate_subscriber,
+    get_user_keywords,
+    is_subscribed,
+    list_active_subscribers,
+    register_subscriber,
+    remove_user_keyword,
+)
 from modules.log import logger
+from modules.telegram import reply, send_message
 
 
 # ----------------------------------------------------------------------
@@ -34,13 +46,16 @@ def help_command(update: dict, args: list[str]) -> None:
 
     message = (
         "🤖 <b>Deal Alert Bot</b>\n\n"
-        "Available Commands\n\n"
-        "/help\n"
+        "<b>Personal alerts</b>\n"
+        "/start - subscribe in this private chat\n"
+        "/stop - pause your alerts\n"
+        "/show - show your keywords\n"
+        "/add keyword - add a keyword\n"
+        "/remove keyword - remove a keyword\n"
+        "/topdeals - browse current top deals\n\n"
+        "<b>Admin commands</b>\n"
         "/status\n"
         "/reload\n"
-        "/show\n"
-        "/add keyword\n"
-        "/remove keyword\n"
         "/freq minutes"
     )
 
@@ -49,13 +64,12 @@ def help_command(update: dict, args: list[str]) -> None:
 
 def status_command(update: dict, args: list[str]) -> None:
 
-    config = get_config()
     runtime = get_runtime()
 
     message = (
         "📊 <b>Deal Alert Status</b>\n\n"
-        f"Frequency : {config['frequency']} min\n"
-        f"Keywords : {len(config['search_keys'])}\n\n"
+        f"Frequency : {get_config()['frequency']} min\n"
+        f"Active subscribers : {len(list_active_subscribers())}\n\n"
         f"Last Run : {runtime['last_run']}\n"
         f"Last Status : {runtime['last_status']}\n"
         f"API Response : {runtime['api_response_ms']} ms\n"
@@ -70,24 +84,47 @@ def status_command(update: dict, args: list[str]) -> None:
 def reload_command(update: dict, args: list[str]) -> None:
 
     reload_config()
-    reload_keywords()
     refresh_monitor_frequency(get_config()["frequency"])
 
     reply(update, "Configuration reloaded.")
 
 
-def show_command(update: dict, args: list[str]) -> None:
+def start_command(update: dict, args: list[str]) -> None:
+    message = update["message"]
+    user_id = int(message["from"]["id"])
+    chat_id = int(message["chat"]["id"])
 
-    keywords = get_config()["search_keys"]
+    register_subscriber(user_id, chat_id)
+    reply(
+        update,
+        "You're subscribed to personal deal alerts. Your personal keywords "
+        "are unchanged (new lists start empty). Add a keyword with /add Laptop, "
+        "or use /help for commands.",
+    )
 
-    if not keywords:
-        reply(update, "Search list is empty.")
+
+def stop_command(update: dict, args: list[str]) -> None:
+    user_id = int(update["message"]["from"]["id"])
+    if not deactivate_subscriber(user_id):
+        reply(update, "You don't have an active alert subscription.")
         return
 
-    message = "🔍 <b>Search Keywords</b>\n\n"
+    reply(update, "Your alerts are paused. Your keywords are saved.")
+
+
+def show_command(update: dict, args: list[str]) -> None:
+
+    user_id = int(update["message"]["from"]["id"])
+    keywords = get_user_keywords(user_id)
+
+    if not keywords:
+        reply(update, "Your keyword list is empty. Add one with /add keyword.")
+        return
+
+    message = "🔍 <b>Your Search Keywords</b>\n\n"
 
     for index, keyword in enumerate(keywords, start=1):
-        message += f"{index}. {keyword}\n"
+        message += f"{index}. {escape(keyword)}\n"
 
     reply(update, message)
 
@@ -99,19 +136,16 @@ def add_command(update: dict, args: list[str]) -> None:
         return
 
     keyword = " ".join(args).strip()
-
-    config = get_config()
-
-    if keyword in config["search_keys"]:
-        reply(update, "Keyword already exists.")
+    if not keyword or len(keyword) > 100:
+        reply(update, "A keyword must be between 1 and 100 characters.")
         return
 
-    config["search_keys"].append(keyword)
+    user_id = int(update["message"]["from"]["id"])
+    if not add_user_keyword(user_id, keyword):
+        reply(update, "That keyword is already in your list.")
+        return
 
-    save_config(config)
-    reload_keywords()
-
-    reply(update, f"Added '{keyword}'.")
+    reply(update, f"Added '{escape(keyword)}' to your personal list.")
 
 
 def remove_command(update: dict, args: list[str]) -> None:
@@ -121,19 +155,34 @@ def remove_command(update: dict, args: list[str]) -> None:
         return
 
     keyword = " ".join(args).strip()
-
-    config = get_config()
-
-    if keyword not in config["search_keys"]:
+    user_id = int(update["message"]["from"]["id"])
+    if not remove_user_keyword(user_id, keyword):
         reply(update, "Keyword not found.")
         return
 
-    config["search_keys"].remove(keyword)
+    reply(update, f"Removed '{escape(keyword)}' from your personal list.")
 
-    save_config(config)
-    reload_keywords()
 
-    reply(update, f"Removed '{keyword}'.")
+def topdeals_command(update: dict, args: list[str]) -> None:
+    if args:
+        reply(update, "Usage:\n/topdeals")
+        return
+
+    try:
+        deals = fetch_top_deals()
+    except ApiError:
+        logger.exception("Top-deals API request failed.")
+        reply(update, "Top deals are temporarily unavailable. Please try again.")
+        return
+
+    messages = format_top_deals_messages(deals)
+    if not messages:
+        reply(update, "There are no top deals available right now.")
+        return
+
+    chat_id = update["message"]["chat"]["id"]
+    for message in messages:
+        send_message(chat_id, message, disable_preview=True)
 
 
 def freq_command(update: dict, args: list[str]) -> None:
@@ -161,11 +210,8 @@ def freq_command(update: dict, args: list[str]) -> None:
         return
 
     config = get_config()
-
     config["frequency"] = minutes
-
     save_config(config)
-
     update_monitor_frequency(minutes)
 
     reply(
@@ -182,11 +228,18 @@ COMMANDS: dict[str, Callable[[dict, list[str]], None]] = {
     "help": help_command,
     "status": status_command,
     "reload": reload_command,
+    "start": start_command,
+    "stop": stop_command,
     "show": show_command,
     "add": add_command,
     "remove": remove_command,
+    "topdeals": topdeals_command,
     "freq": freq_command,
 }
+
+PERSONAL_COMMANDS = {"start", "stop", "show", "add", "remove"}
+PRIVATE_COMMANDS = PERSONAL_COMMANDS | {"topdeals"}
+ADMIN_COMMANDS = {"status", "reload", "freq"}
 
 
 # ----------------------------------------------------------------------
@@ -206,15 +259,6 @@ def dispatch(update: dict) -> None:
     if not text.startswith("/"):
         return
 
-    user_id = message["from"]["id"]
-
-    if not is_admin(user_id):
-        logger.warning(
-            "Unauthorized access by user_id=%s",
-            user_id,
-        )
-        return
-
     parts = text.split()
 
     command = parts[0][1:].split("@")[0].lower()
@@ -224,9 +268,32 @@ def dispatch(update: dict) -> None:
     handler = COMMANDS.get(command)
 
     if handler is None:
-        reply(
-            update,
-            "Unknown command.\nUse /help",
+        if message.get("chat", {}).get("type") == "private":
+            reply(update, "Unknown command.\nUse /help")
+        return
+
+    user_id = message.get("from", {}).get("id")
+    if not isinstance(user_id, int):
+        logger.warning("Ignoring Telegram command without a valid user ID.")
+        return
+
+    chat_type = message.get("chat", {}).get("type")
+    if command in PRIVATE_COMMANDS:
+        if chat_type != "private":
+            reply(update, "Please use this command in a private chat with me.")
+            return
+        if (
+            command in PERSONAL_COMMANDS
+            and command not in {"start", "stop"}
+            and not is_subscribed(user_id)
+        ):
+            reply(update, "Send /start in this private chat to subscribe first.")
+            return
+    elif command in ADMIN_COMMANDS and not is_admin(user_id):
+        logger.warning(
+            "Unauthorized access by user_id=%s command=%s",
+            user_id,
+            command,
         )
         return
 

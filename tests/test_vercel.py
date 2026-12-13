@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from modules import config
+from modules.exceptions import ConfigError
 from webhook import app, lifespan, scheduled_monitor, scheduled_report
 
 
@@ -21,7 +22,6 @@ class DeploymentConfigTests(unittest.TestCase):
             "TELEGRAM_CHANNEL_ID": "@test-channel",
             "TELEGRAM_WEBHOOK_SECRET": "test-webhook-secret",
             "DEAL_FREQUENCY_MINUTES": "5",
-            "DEAL_SEARCH_KEYS": "Laptop, Headphones",
         }
 
         with (
@@ -35,13 +35,13 @@ class DeploymentConfigTests(unittest.TestCase):
                 config._config = previous_config
 
         self.assertEqual(loaded["frequency"], 5)
-        self.assertEqual(loaded["search_keys"], ["Laptop", "Headphones"])
+        self.assertNotIn("search_keys", loaded)
         self.assertEqual(
             loaded["api"]["url"],
             "https://api.example.test/deals",
         )
 
-    def test_vercel_config_uses_environment_secrets_and_saved_keywords(self) -> None:
+    def test_vercel_config_uses_environment_secrets_without_shared_keywords(self) -> None:
         previous_config = config._config
         environment = {
             "VERCEL": "1",
@@ -55,11 +55,7 @@ class DeploymentConfigTests(unittest.TestCase):
 
         with (
             patch.dict(os.environ, environment, clear=True),
-            patch.object(
-                config,
-                "load_json",
-                return_value={"search_keys": ["Saved keyword"]},
-            ),
+            patch.object(config, "load_json") as load_json,
         ):
             try:
                 config.reload_config()
@@ -67,10 +63,11 @@ class DeploymentConfigTests(unittest.TestCase):
             finally:
                 config._config = previous_config
 
-        self.assertEqual(loaded["search_keys"], ["Saved keyword"])
+        self.assertNotIn("search_keys", loaded)
         self.assertEqual(loaded["telegram"]["bot_token"], "test-token")
+        load_json.assert_not_called()
 
-    def test_vercel_config_saves_only_mutable_search_keywords(self) -> None:
+    def test_vercel_config_rejects_attempts_to_save_environment_configuration(self) -> None:
         previous_config = config._config
         new_config = {
             "api": {"url": "https://api.example.test/deals"},
@@ -80,22 +77,14 @@ class DeploymentConfigTests(unittest.TestCase):
                 "webhook_secret": "test-webhook-secret",
             },
             "frequency": 5,
-            "search_keys": ["Laptop"],
         }
 
-        with (
-            patch.dict(os.environ, {"VERCEL": "1"}),
-            patch.object(config, "save_json") as save_json,
-        ):
+        with patch.dict(os.environ, {"VERCEL": "1"}):
             try:
-                config.save_config(new_config)
+                with self.assertRaises(ConfigError):
+                    config.save_config(new_config)
             finally:
                 config._config = previous_config
-
-        self.assertEqual(
-            save_json.call_args.args[1],
-            {"search_keys": ["Laptop"]},
-        )
 
 
 class VercelEndpointTests(unittest.TestCase):
@@ -161,7 +150,6 @@ class VercelEndpointTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"VERCEL": "1"}),
             patch("webhook.reload_config"),
-            patch("webhook.reload_keywords"),
             patch("webhook.start_monitor_scheduler") as start_scheduler,
         ):
             asyncio.run(run_lifespan())

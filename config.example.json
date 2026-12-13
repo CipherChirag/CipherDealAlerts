@@ -7,6 +7,5 @@
     "channel_id": "REPLACE_WITH_CHANNEL_ID",
     "webhook_secret": "REPLACE_WITH_PRIVATE_RANDOM_VALUE"
   },
-  "frequency": 5,
-  "search_keys": []
+  "frequency": 5
 }

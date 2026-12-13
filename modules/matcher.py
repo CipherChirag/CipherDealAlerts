@@ -4,20 +4,14 @@ modules/matcher.py
 Keyword matching.
 
 Responsibilities:
-- Load configured search keywords.
-- Perform case-insensitive substring matching.
+- Match a deal against a caller-provided keyword list.
+- Match all keyword words case-insensitively, regardless of word order.
 - Return matched keyword.
 """
 
 from __future__ import annotations
 
-from modules.config import get_config
-
-# ---------------------------------------------------------------------
-# Module Cache
-# ---------------------------------------------------------------------
-
-_keywords: list[str] = []
+import re
 
 
 # ---------------------------------------------------------------------
@@ -25,30 +19,15 @@ _keywords: list[str] = []
 # ---------------------------------------------------------------------
 
 
-def reload_keywords() -> None:
+def match_deal(deal: dict, keywords: list[str]) -> str | None:
     """
-    Reload keywords from configuration.
-
-    Should be called whenever config.json is reloaded.
-    """
-
-    global _keywords
-
-    config = get_config()
-
-    _keywords = [
-        keyword.lower().strip()
-        for keyword in config["search_keys"]
-    ]
-
-
-def match_deal(deal: dict) -> str | None:
-    """
-    Match a deal against configured keywords.
+    Match a deal when all words in a personal keyword appear in its title.
+    Word order does not matter.
 
     Parameters
     ----------
     deal : dict
+    keywords : list[str]
 
     Returns
     -------
@@ -63,19 +42,11 @@ def match_deal(deal: dict) -> str | None:
     if not title:
         return None
 
-    title = title.lower()
+    title_words = set(re.findall(r"\w+", title.casefold()))
 
-    for keyword in _keywords:
-
-        if keyword in title:
+    for keyword in keywords:
+        keyword_words = set(re.findall(r"\w+", keyword.casefold()))
+        if keyword_words and keyword_words.issubset(title_words):
             return keyword
 
     return None
-
-
-def get_keywords() -> list[str]:
-    """
-    Return currently loaded keywords.
-    """
-
-    return _keywords.copy()
