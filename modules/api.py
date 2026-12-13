@@ -142,6 +142,7 @@ def _fetch_deals(
 
     normalized_deals: list[dict[str, Any]] = []
     seen_top_deals: set[str] = set()
+    skipped_top_deals_without_link = 0
     for deal in deals:
         if not isinstance(deal, dict):
             raise ApiError(f"{source} returned a deal that is not an object.")
@@ -150,13 +151,22 @@ def _fetch_deals(
         if isinstance(status, str) and status.upper() in _INACTIVE_DEAL_STATUSES:
             continue
 
+        product_link = None
         if deduplicate_top_deals:
+            product_link = _top_deal_product_link(deal)
+            if product_link is None:
+                skipped_top_deals_without_link += 1
+                continue
+
             identity = top_deal_identifier(deal)
             if identity in seen_top_deals:
                 continue
             seen_top_deals.add(identity)
 
         normalized = deal.copy()
+        if product_link is not None:
+            normalized["productLink"] = product_link
+
         if normalized.get("currentPrice") is None:
             for key in ("priceAfterCoupon", "finalPrice", "displayPrice", "price"):
                 if normalized.get(key) is not None:
@@ -177,6 +187,13 @@ def _fetch_deals(
 
         normalized_deals.append(normalized)
 
+    if skipped_top_deals_without_link:
+        logger.warning(
+            "Skipped %s %s entries without a usable product URL.",
+            skipped_top_deals_without_link,
+            source,
+        )
+
     logger.info(
         "Received %s deals from %s.",
         len(normalized_deals),
@@ -189,11 +206,30 @@ def _fetch_deals(
 def top_deal_identifier(deal: dict[str, Any]) -> str:
     """Return a stable identity for a ShoppinGenie top-deal entry."""
 
-    for field in ("id", "slug", "link", "title"):
+    for field in (
+        "id",
+        "slug",
+        "productLink",
+        "link",
+        "resultLink",
+        "productUrl",
+        "url",
+        "title",
+    ):
         value = deal.get(field)
         if value is not None and str(value).strip():
             return f"{field}:{str(value).strip().casefold()}"
     raise ApiError("ShoppinGenie top-deal entry has no stable identifier.")
+
+
+def _top_deal_product_link(deal: dict[str, Any]) -> str | None:
+    for field in ("productLink", "link", "resultLink", "productUrl", "url"):
+        value = deal.get(field)
+        if isinstance(value, str):
+            candidate = value.strip()
+            if candidate.lower().startswith(("http://", "https://")):
+                return candidate
+    return None
 
 
 def _decode_shoppingenie_payload(encrypted_blob: str) -> dict[str, Any]:

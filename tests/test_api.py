@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from modules import api
 from modules.exceptions import ApiError
+from modules.formatter import format_deal_message, format_top_deals_messages
 
 
 def _encode_shoppingenie_payload(payload: dict) -> str:
@@ -117,7 +118,11 @@ class FetchDealsTests(unittest.TestCase):
                     "discount": 50,
                     "link": "https://shop.example/deal",
                 },
-                {"id": 12, "title": "Duplicate deal"},
+                {
+                    "id": 12,
+                    "title": "Duplicate deal",
+                    "link": "https://shop.example/deal",
+                },
             ]
         }
 
@@ -131,14 +136,42 @@ class FetchDealsTests(unittest.TestCase):
         self.assertEqual(len(deals), 1)
         self.assertEqual(deals[0]["currentPrice"], 250)
         self.assertEqual(deals[0]["discountPercentage"], 50)
+        self.assertEqual(deals[0]["productLink"], "https://shop.example/deal")
         self.assertEqual(
             get.call_args.args[0],
             "https://api.shoppingenie.in/top-deals",
         )
 
-    def test_top_deals_reject_entries_without_stable_identity(self) -> None:
-        with self.assertRaisesRegex(ApiError, "stable identifier"):
-            self._fetch_top({"deals": [{"price": 10}]})
+    def test_top_deals_skip_entries_without_a_product_url(self) -> None:
+        deals = self._fetch_top(
+            {
+                "deals": [
+                    {
+                        "id": 1,
+                        "title": "Image-only deal",
+                        "slug": "image-only",
+                        "image": "https://images.example/item.jpg",
+                    },
+                    {
+                        "id": 2,
+                        "title": "Linked deal",
+                        "resultLink": " https://shop.example/item ",
+                    },
+                ]
+            }
+        )
+
+        self.assertEqual(len(deals), 1)
+        self.assertEqual(deals[0]["title"], "Linked deal")
+        self.assertEqual(deals[0]["productLink"], "https://shop.example/item")
+        self.assertIn(
+            'href="https://shop.example/item"',
+            format_deal_message(deals[0], None),
+        )
+        self.assertIn(
+            'href="https://shop.example/item"',
+            format_top_deals_messages(deals)[0],
+        )
 
 
 if __name__ == "__main__":

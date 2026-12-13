@@ -37,4 +37,5 @@ are saved. Send `/start` again to resume.
 
 Send `/topdeals` in your private chat to see the current unique ShoppinGenie
 top deals. This list does not depend on your keywords. New unique top deals are
-also posted to the shared group on the regular schedule.
+also posted to the shared group on the regular schedule. Deals without a
+product link are left out.

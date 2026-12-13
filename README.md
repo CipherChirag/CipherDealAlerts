@@ -34,9 +34,10 @@ to manage their own list, or `/stop` to pause alerts. Any user can request the
 current curated list in a private chat with `/topdeals`; this command does not
 require `/start`. New unique top deals are also posted to the shared destination
 on each monitor run, regardless of subscriber keywords. Already-posted top
-deals are not repeated. Keyword settings and delivery deduplication are stored
-locally in `data/personal_state.json` outside Vercel. State files for runtime
-and daily statistics are created automatically.
+deals are not repeated. Top-deal entries without a usable product URL are
+skipped, so image links are not sent as purchase links. Keyword settings and
+delivery deduplication are stored locally in `data/personal_state.json` outside
+Vercel. State files for runtime and daily statistics are created automatically.
 Personal keywords match case-insensitively when every keyword word appears in
 the product title, regardless of order; the words need not be adjacent.
 Test the API and configuration with:
@@ -180,6 +181,7 @@ matching user's private chat and posted once to `TELEGRAM_CHANNEL_ID`. The
 ShoppinGenie top-deals feed is also fetched on every monitor run; each unique
 top-deal entry is posted to the destination independently of subscriber
 keywords, and `/topdeals` returns the current unique list in a private chat.
+Entries without an HTTP(S) product URL are filtered out.
 Subscribers must send `/start` to the bot in a private chat before the bot can
 DM them. Redeploy after changing credentials. Configure cron-job.org to send a
 `POST` to

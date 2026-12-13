@@ -10,8 +10,9 @@
 3. The monitor fetches regular deals and ShoppinGenie's top deals. It matches
    regular deals against each active user's keywords, sends new matches by
    private message, and posts one shared copy to the configured group. New
-   unique top deals go to the group regardless of keywords. A top-deals API
-   failure does not stop regular alerts.
+   unique top deals with a usable product URL go to the group regardless of
+   keywords. Entries without a product URL are skipped. A top-deals API failure
+   does not stop regular alerts.
 4. Supabase stores subscribers, keywords, delivery history, and runtime state
    in Vercel deployments. Local runs use JSON files. A separate daily job sends
    the report and resets daily statistics.
